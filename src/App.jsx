@@ -10,6 +10,9 @@ import {
   initialReservations,
   initialRevenueStats,
 } from "./types";
+import { tableService } from "./services/tableService";
+import { inventoryService } from "./services/inventoryService";
+import { reservationService } from "./services/reservationService";
 
 // Import 10 modules modular files cleanly
 import LoginView from "./components/LoginView";
@@ -44,34 +47,50 @@ import {
 } from "lucide-react";
 
 export default function App() {
+  const [loading, setLoading] = useState(true);
+
   // Shared persistent state engines
-  const [tables, setTables] = useState(() => {
-    const saved = localStorage.getItem("lumiere_tables");
-    return saved ? JSON.parse(saved) : initialTables;
-  });
+  const [tables, setTables] = useState([]);
+  const [inventory, setInventory] = useState([]);
+  const [reservations, setReservations] = useState([]);
 
-  const [inventory, setInventory] = useState(() => {
-    const saved = localStorage.getItem("lumiere_inventory");
-    return saved ? JSON.parse(saved) : initialInventory;
-  });
-
-  const [reservations, setReservations] = useState(() => {
-    const saved = localStorage.getItem("lumiere_reservations");
-    return saved ? JSON.parse(saved) : initialReservations;
-  });
-
-  // State save tracking in Local Storage
+  // Fetch initial data asynchronously from API services
   useEffect(() => {
-    localStorage.setItem("lumiere_tables", JSON.stringify(tables));
-  }, [tables]);
+    const loadData = async () => {
+      try {
+        setLoading(true);
+        const [tablesData, inventoryData, reservationsData] = await Promise.all([
+          tableService.getAll(),
+          inventoryService.getAll(),
+          reservationService.getAll(),
+        ]);
+        setTables(tablesData);
+        setInventory(inventoryData);
+        setReservations(reservationsData);
+      } catch (err) {
+        console.error("Failed to load initial data from services:", err);
+      } finally {
+        setLoading(false);
+      }
+    };
+    loadData();
+  }, []);
+
+  // Save changes to API services
+  useEffect(() => {
+    if (loading) return;
+    tableService.saveAll(tables).catch(err => console.error("Error saving tables:", err));
+  }, [tables, loading]);
 
   useEffect(() => {
-    localStorage.setItem("lumiere_inventory", JSON.stringify(inventory));
-  }, [inventory]);
+    if (loading) return;
+    inventoryService.saveAll(inventory).catch(err => console.error("Error saving inventory:", err));
+  }, [inventory, loading]);
 
   useEffect(() => {
-    localStorage.setItem("lumiere_reservations", JSON.stringify(reservations));
-  }, [reservations]);
+    if (loading) return;
+    reservationService.saveAll(reservations).catch(err => console.error("Error saving reservations:", err));
+  }, [reservations, loading]);
 
   const [toast, setToast] = useState(null);
 
@@ -359,6 +378,26 @@ export default function App() {
   const filteredNavItems = navItems.filter((item) =>
     allowedViews.includes(item.id),
   );
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center font-sans select-none">
+        <div className="text-center space-y-4">
+          <div className="font-serif text-4xl font-semibold text-[#735c00] tracking-[0.25em] mb-2 animate-pulse">
+            LUMIÈRE
+          </div>
+          <div className="flex justify-center items-center gap-1.5">
+            <div className="w-2.5 h-2.5 rounded-full bg-[#735c00] animate-bounce" style={{ animationDelay: "0ms" }} />
+            <div className="w-2.5 h-2.5 rounded-full bg-[#735c00] animate-bounce" style={{ animationDelay: "150ms" }} />
+            <div className="w-2.5 h-2.5 rounded-full bg-[#735c00] animate-bounce" style={{ animationDelay: "300ms" }} />
+          </div>
+          <p className="text-xs text-[#444748] uppercase tracking-[0.2em] font-medium font-mono">
+            Đang kết nối cơ sở dữ liệu...
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div
